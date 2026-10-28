@@ -1,0 +1,11 @@
+.env
+.env.deploy
+.venv/
+__pycache__/
+.pytest_cache/
+storage/
+*.pyc
+.DS_Store
+.idea
+/docs
+

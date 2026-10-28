@@ -1,0 +1,73 @@
+# Server deployment uses images only: no source checkout, source volumes or Electro names.
+name: combine
+x-backend: &backend
+  image: ${COMBINE_API_IMAGE:?Set COMBINE_API_IMAGE}
+  init: true
+  user: "10001:10001"
+  environment:
+    DATABASE_URL: ${DATABASE_URL:?Set the server PostgreSQL connection URL}
+    AUTH_MODE: ${AUTH_MODE:-keycloak}
+    LOCAL_AUTH_SECRET: ${LOCAL_AUTH_SECRET:-}
+    KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
+    KEYCLOAK_REALM: ${KEYCLOAK_REALM:-electro-test}
+    KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-electro-api}
+    KEYCLOAK_FRONTEND_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-electro-fe}
+    CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8081"]}
+    STORAGE_DIR: /app/storage
+  volumes: [storage:/app/storage]
+  networks: [backend]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  restart: unless-stopped
+services:
+  migrate:
+    <<: *backend
+    profiles: [tools]
+    command: [alembic, upgrade, head]
+    restart: "no"
+  api:
+    <<: *backend
+    container_name: combine-be
+    networks: [backend, web]
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    <<: *backend
+    container_name: combine-worker
+    command: [python, -m, app.worker]
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, app.worker_health]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  frontend:
+    container_name: combine-fe
+    image: ${COMBINE_FRONTEND_IMAGE:?Set COMBINE_FRONTEND_IMAGE}
+    environment:
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
+    ports: ["${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8081}:8080"]
+    networks: [web]
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+networks:
+  backend:
+  web:
+volumes:
+  storage:

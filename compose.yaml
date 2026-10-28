@@ -1,0 +1,82 @@
+name: combine
+x-api: &api
+  build:
+    context: .
+    target: production
+  image: combine-api:local
+  init: true
+  user: "10001:10001"
+  environment: &environment
+    DATABASE_URL: postgresql+psycopg://combine_app:${COMBINE_DB_PASSWORD:?Run scripts/bootstrap.py}@electro-local-postgres:5432/electro
+    REFERENCE_DIR: /app/data/reference
+    STORAGE_DIR: /app/storage
+    AUTH_MODE: ${AUTH_MODE:-keycloak}
+    LOCAL_AUTH_SECRET: ${LOCAL_AUTH_SECRET:-}
+    KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
+    KEYCLOAK_REALM: ${KEYCLOAK_REALM:-electro-test}
+    KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-electro-api}
+    KEYCLOAK_FRONTEND_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-electro-fe}
+  volumes:
+    - combine_storage:/app/storage
+  networks: [database]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  restart: unless-stopped
+
+services:
+  migrate:
+    <<: *api
+    profiles: [tools]
+    command: [alembic, upgrade, head]
+    restart: "no"
+  api:
+    <<: *api
+    container_name: combine-be
+    ports: ["127.0.0.1:${API_PORT:-8001}:8000"]
+    networks: [application, database]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    <<: *api
+    container_name: combine-worker
+    command: [python, -m, app.worker]
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, app.worker_health]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  frontend:
+    container_name: combine-fe
+    build:
+      context: ../combine_fe
+      target: production
+    ports: ["127.0.0.1:${HTTP_PORT:-8081}:8080"]
+    environment:
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  application:
+  database:
+    external: true
+    name: combine-database
+volumes:
+  combine_storage:

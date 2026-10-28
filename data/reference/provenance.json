@@ -1,0 +1,30 @@
+{
+  "wdp.inc": {
+    "original_filename": "input1.inc",
+    "sha256": "75495a9c0cd29bf5d1cb4243abb3770525b1009774aa9ea0164e9066f330e0fc"
+  },
+  "bgp1.inc": {
+    "original_filename": "inputFase1.inc",
+    "sha256": "1d4368805cfeaa3bcf936f9d9dfe367bcb67c1653ec63b627815ed8f5c9c0702"
+  },
+  "bgp1_det.inc": {
+    "original_filename": "inputFase1DET.inc",
+    "sha256": "66e38f1a32119ff03276053db0617fa483bfed5b13de2927248c412cf7e016f7"
+  },
+  "bgp2.inc": {
+    "original_filename": "inputFase2.inc",
+    "sha256": "d90e1eca2fb62566654e0ca685b27ecd26b24823b2e257d8a7d7831b3ad7f2e0"
+  },
+  "wdp.xlsx": {
+    "original_filename": "DatiInputAV.xlsx",
+    "sha256": "568935632c7549c82ad7df7f27762f8c3f950d89d800c7026e1cde2483ca5596"
+  },
+  "bgp1.xlsx": {
+    "original_filename": "inputFase1.xlsx",
+    "sha256": "8819bd83a8a03e1aa43552a7f22c309e87d4a25e5a2b8b9477424d85fc99b1f1"
+  },
+  "bgp2.xlsx": {
+    "original_filename": "inputFase2.xlsx",
+    "sha256": "ce5df5f0cfa0892b33313f5af5ad4ac22d92cec0c2152fbcfc4e603cd15575c9"
+  }
+}
