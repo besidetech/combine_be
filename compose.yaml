@@ -6,6 +6,9 @@ x-api: &api
   image: combine-api:local
   init: true
   user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
   environment: &environment
     DATABASE_URL: postgresql+psycopg://combine_app:${COMBINE_DB_PASSWORD:?Run scripts/bootstrap.py}@electro-local-postgres:5432/electro
     REFERENCE_DIR: /app/data/reference
@@ -54,6 +57,11 @@ services:
       retries: 4
   frontend:
     container_name: combine-fe
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+      # Nginx generates the proxy configuration from its template at startup.
+      - /etc/nginx/conf.d:rw,noexec,nosuid,nodev,size=1m,uid=101,gid=101,mode=0750
     build:
       context: ../combine_fe
       target: production

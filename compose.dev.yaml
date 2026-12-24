@@ -13,6 +13,9 @@ services:
       - ./app:/app/app:ro
     command: [watchfiles, --filter, python, "python -m app.worker", /app/app]
   frontend:
+    # Vite writes its dependency cache under node_modules during development.
+    read_only: false
+    tmpfs: !reset []
     build:
       target: development
     environment:

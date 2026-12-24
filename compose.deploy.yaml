@@ -4,6 +4,9 @@ x-backend: &backend
   image: ${COMBINE_API_IMAGE:?Set COMBINE_API_IMAGE}
   init: true
   user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
   environment:
     DATABASE_URL: ${DATABASE_URL:?Set the server PostgreSQL connection URL}
     AUTH_MODE: ${AUTH_MODE:-keycloak}
@@ -50,6 +53,11 @@ services:
       retries: 4
   frontend:
     container_name: combine-fe
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+      # Nginx generates the proxy configuration from its template at startup.
+      - /etc/nginx/conf.d:rw,noexec,nosuid,nodev,size=1m,uid=101,gid=101,mode=0750
     image: ${COMBINE_FRONTEND_IMAGE:?Set COMBINE_FRONTEND_IMAGE}
     environment:
       KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
