@@ -19,7 +19,7 @@ from .schemas import AggregationCreate, AuthConfig, Confirmation, LocalLogin, Lo
 from .services import artifact, catalog_dataset, confirm_proposals, member, owned
 from .solver.inc import Dataset, InputError, export_inc, parse_inc
 from .solver.models import MODEL_VERSION, validate_wdp
-from .solver.prepare import REFERENCES, generate_energy_scenarios, import_excel
+from .solver.prepare import REFERENCES, EXCEL_REFERENCES, generate_energy_scenarios, import_excel
 from .solver.native import prepare_native
 from .solver.validation import validate_model_input
 
@@ -128,6 +128,28 @@ def update_resource(resource_id: str,body: ResourceCreate,db: Db,user: Identity)
 @app.get(f"{PREFIX}/references",tags=["inputs"])
 def references(user: Identity) -> list[dict]:
     return [{"id":name,"path":path,"model":"bgp1" if name=="bgp1_det" else name} for name,path in REFERENCES.items()]
+
+
+@app.get(f"{PREFIX}/inputs/templates/{{model}}",tags=["inputs"],description="Scarica il modello Excel compatibile, con intervalli denominati già configurati. Contiene dati di esempio modificabili.")
+def input_template(model: Literal["wdp","bgp1","bgp2"],user: Identity):
+    return Response((settings.reference_dir/EXCEL_REFERENCES[model]).read_bytes(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition":f'attachment; filename="combine-{model}.xlsx"'})
+
+
+@app.get(f"{PREFIX}/dashboard",tags=["runs"])
+def dashboard(aggregation_id: str,db: Db,user: Identity) -> dict:
+    role = member(db,aggregation_id,user)
+    run_scope = [Run.aggregation_id==aggregation_id,Run.owner==user.sub]
+    offer_scope = [Offer.aggregation_id==aggregation_id]
+    if role.role != "aggregator":
+        offer_scope.append(Offer.owner==user.sub)
+    def count_runs(*conditions):
+        return db.scalar(select(func.count()).select_from(Run).where(*run_scope,*conditions))
+    return {"runs":count_runs(),"completed":count_runs(Run.state=="succeeded"),
+            "active":count_runs(Run.state.in_(["queued","running","cancel_requested"])),
+            "offers":db.scalar(select(func.count()).select_from(Offer).where(*offer_scope)),
+            "pending_proposals":db.scalar(select(func.count()).select_from(Proposal).join(Run).where(*run_scope,Run.state=="succeeded",Proposal.confirmed_at.is_(None)))}
 
 
 def save_input(db,user,aggregation_id,model,name,content,dataset,metadata):
@@ -278,16 +300,31 @@ def create_run(body: RunCreate,db: Db,user: Identity):
         params["direction"] = input_direction
     params["time_limit"] = min(params["time_limit"],settings.max_run_seconds)
     row = Run(aggregation_id=body.aggregation_id,owner=user.sub,input_id=body.input_id,model=body.model,model_version=MODEL_VERSION,
-              snapshot={"dataset":data.to_dict(),"params":params,"offer_mapping":mapping,"resources":resource_snapshots,"input_provenance":provenance,"scenario_generation":body.scenario_generation.model_dump() if body.scenario_generation else None,"catalog_slot":body.catalog_slot.isoformat() if body.catalog_slot else None})
+              snapshot={"name":body.name or (provenance[0]["name"] if provenance else "Nuova elaborazione"),"dataset":data.to_dict(),"params":params,"offer_mapping":mapping,"resources":resource_snapshots,"input_provenance":provenance,"scenario_generation":body.scenario_generation.model_dump() if body.scenario_generation else None,"catalog_slot":body.catalog_slot.isoformat() if body.catalog_slot else None})
     db.add(row)
     db.commit()
     return row
 
 
 @app.get(f"{PREFIX}/runs",tags=["runs"])
-def runs(aggregation_id: str,db: Db,user: Identity,limit: int=Query(50,ge=1,le=100),offset: int=Query(0,ge=0)) -> list[dict]:
+def runs(aggregation_id: str,db: Db,user: Identity,limit: int=Query(50,ge=1,le=100),offset: int=Query(0,ge=0),
+         model: Literal["wdp","bgp1","bgp2","bgp"] | None=None,state: str | None=None,
+         q: str=Query("",max_length=200),created_from: datetime | None=None,created_to: datetime | None=None) -> list[dict]:
     member(db,aggregation_id,user)
-    return [{"id":r.id,"model":r.model,"source_run_id":r.snapshot.get("source_run_id"),"state":r.state,"created_at":r.created_at,"finished_at":r.finished_at,"objective":r.result.get("objective") if r.result else None,"error":r.error} for r in db.scalars(select(Run).where(Run.aggregation_id==aggregation_id,Run.owner==user.sub).order_by(Run.created_at.desc()).limit(limit).offset(offset))]
+    query = select(Run).where(Run.aggregation_id==aggregation_id,Run.owner==user.sub)
+    if model:
+        query=query.where(Run.model==model)
+    if state:
+        query=query.where(Run.state==state)
+    if q:
+        pattern="%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
+        query=query.where(Run.snapshot["name"].astext.ilike(pattern,escape="\\") | Run.id.ilike(pattern,escape="\\"))
+    for stamp,comparison in [(created_from,Run.created_at.__ge__),(created_to,Run.created_at.__le__)]:
+        if stamp is not None:
+            if stamp.tzinfo is None:
+                raise HTTPException(422,"Il filtro data richiede il fuso orario")
+            query=query.where(comparison(stamp))
+    return [{"id":r.id,"name":r.snapshot.get("name","Elaborazione"),"model":r.model,"source_run_id":r.snapshot.get("source_run_id"),"state":r.state,"created_at":r.created_at,"finished_at":r.finished_at,"objective":r.result.get("objective") if r.result else None,"error":r.error} for r in db.scalars(query.order_by(Run.created_at.desc()).limit(limit).offset(offset))]
 
 
 @app.get(f"{PREFIX}/runs/{{run_id}}",response_model=RunView,tags=["runs"])
@@ -329,6 +366,7 @@ def price_quantities(run_id: str,body: PricingContinuation,db: Db,user: Identity
     snapshot["params"].update(body.model_dump(mode="json"))
     snapshot["params"]["time_limit"] = min(body.time_limit,settings.max_run_seconds)
     snapshot["source_run_id"] = source.id
+    snapshot["name"] = (source.snapshot.get("name","BGP-Q")[:170]+" · prezzi")
     snapshot["source_quantities"] = deepcopy(source.result)
     row = Run(aggregation_id=source.aggregation_id,owner=user.sub,input_id=source.input_id,parent_id=source.id,
               model="bgp",model_version=MODEL_VERSION,snapshot=snapshot)
@@ -364,11 +402,16 @@ def confirm(run_id: str,body: Confirmation,db: Db,user: Identity) -> list[dict]:
 
 
 @app.get(f"{PREFIX}/offers",tags=["offers"])
-def offers(aggregation_id: str,db: Db,user: Identity,slot: datetime | None=None,limit: int=Query(100,ge=1,le=1000),offset: int=Query(0,ge=0)) -> list[dict]:
+def offers(aggregation_id: str,db: Db,user: Identity,slot: datetime | None=None,limit: int=Query(100,ge=1,le=1000),offset: int=Query(0,ge=0),run_id: str | None=None) -> list[dict]:
     role = member(db,aggregation_id,user)
     query = select(Offer).where(Offer.aggregation_id==aggregation_id)
     if role.role != "aggregator":
         query = query.where(Offer.owner==user.sub)
+    if run_id:
+        source=owned(db,Run,run_id,user)
+        if source.aggregation_id != aggregation_id:
+            raise HTTPException(422,"Elaborazione di un'altra comunità")
+        query=query.join(Proposal,Offer.proposal_id==Proposal.id).where(Proposal.run_id==run_id)
     if slot is not None:
         if slot.tzinfo is None:
             raise HTTPException(422,"Il fuso orario è obbligatorio")

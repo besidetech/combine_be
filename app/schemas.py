@@ -203,6 +203,7 @@ class PricingContinuation(Strict):
 
 class RunCreate(Strict):
     aggregation_id: str
+    name: str | None = Field(default=None,min_length=1,max_length=200)
     model: Literal["wdp","bgp1","bgp2","bgp"]
     input_id: str | None = None
     dataset: dict | None = None
