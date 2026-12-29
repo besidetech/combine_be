@@ -64,8 +64,7 @@ def decode(token: str) -> User:
         key = jwks_client().get_signing_key_from_jwt(token)
         claims = jwt.decode(token,key.key,algorithms=["RS256"],issuer=settings.issuer,
                             options={"verify_aud":False,"require":["exp","iat","iss","sub"]})
-        # Electro's existing public frontend tokens need not contain electro-api
-        # in aud. Bind them to the existing issuing client via azp instead.
+        # Check the requesting client via azp independently of audience mapping.
         if claims.get("azp") not in {settings.keycloak_client_id,settings.keycloak_frontend_client_id}:
             raise jwt.InvalidTokenError("Client non consentito")
         roles = set(claims.get("realm_access",{}).get("roles",[]))

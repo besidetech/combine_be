@@ -22,7 +22,7 @@ services:
       VITE_API_PROXY_TARGET: http://api:8000
       VITE_KEYCLOAK_URL: /auth
       VITE_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-electro-test}
-      VITE_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-electro-fe}
+      VITE_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-combine}
     ports: !override ["127.0.0.1:${HTTP_PORT:-8081}:8081"]
     volumes:
       - ../combine_fe/src:/app/src:ro

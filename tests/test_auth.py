@@ -18,9 +18,9 @@ def test_signature_issuer_expiry_and_authorized_party(monkeypatch):
     private=rsa.generate_private_key(public_exponent=65537,key_size=2048)
     monkeypatch.setattr(auth,'jwks_client',lambda:SimpleNamespace(get_signing_key_from_jwt=lambda _:SimpleNamespace(key=private.public_key())))
     now=datetime.now(timezone.utc)
-    claims={'sub':'test-user','preferred_username':'test','iss':settings.issuer,'iat':now,'exp':now+timedelta(minutes=5),'azp':'electro-fe','aud':'account'}
+    claims={'sub':'test-user','preferred_username':'test','iss':settings.issuer,'iat':now,'exp':now+timedelta(minutes=5),'azp':'combine','aud':'account'}
     assert auth.decode(jwt.encode(claims,private,algorithm='RS256')).sub=='test-user'
-    for changes in [{'iss':'https://wrong-issuer.test'},{'azp':'unrelated-client'},{'exp':now-timedelta(minutes=1)},{'sub':None}]:
+    for changes in [{'iss':'https://wrong-issuer.test'},{'azp':'electro-fe'},{'azp':'electro-api'},{'azp':'unrelated-client'},{'exp':now-timedelta(minutes=1)},{'sub':None}]:
         with pytest.raises(HTTPException) as error:
             auth.decode(jwt.encode(claims|changes,private,algorithm='RS256'))
         assert error.value.status_code==401

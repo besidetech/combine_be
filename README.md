@@ -113,10 +113,10 @@ Il frontend rileva la modalità tramite `/api/v1/auth/config`; il login locale e
 tutti i token locali vengono disabilitati quando è attiva la modalità Keycloak.
 
 In modalità Keycloak, login con le credenziali Electro esistenti: server `https://auth.besidetech.it`,
-realm `electro-test`, client pubblico `electro-fe` e API `electro-api`.
+realm `electro-test`, client pubblico `combine` con Direct Access Grants attivo e Client Authentication disattivata.
 Il flusso di accesso e rinnovo riprende il login Electro. I token sono conservati
 nella sessione del browser e inviati come Bearer. Il backend verifica firma RS256,
-scadenza, issuer e client emittente `azp` (client frontend/API Electro ammessi).
+scadenza, issuer e client richiedente `azp` (di default `combine`). Il controllo di `aud` è disattivato.
 Le API richiedono un token anche in modalità locale.
 
 1. In **Dati e comunità**, creare un’aggregazione. Il creatore ne è aggregatore.

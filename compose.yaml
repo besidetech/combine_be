@@ -17,8 +17,8 @@ x-api: &api
     LOCAL_AUTH_SECRET: ${LOCAL_AUTH_SECRET:-}
     KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
     KEYCLOAK_REALM: ${KEYCLOAK_REALM:-electro-test}
-    KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-electro-api}
-    KEYCLOAK_FRONTEND_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-electro-fe}
+    KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-combine}
+    KEYCLOAK_FRONTEND_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-combine}
   volumes:
     - combine_storage:/app/storage
   networks: [database]

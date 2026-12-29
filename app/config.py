@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     local_auth_secret: SecretStr = SecretStr("")
     keycloak_url: str = "https://auth.besidetech.it"
     keycloak_realm: str = "electro-test"
-    keycloak_client_id: str = "electro-api"
-    keycloak_frontend_client_id: str = "electro-fe"
+    keycloak_client_id: str = "combine"
+    keycloak_frontend_client_id: str = "combine"
     cors_origins: list[str] = ["http://localhost:8081"]
     upload_limit_bytes: int = 10_000_000
     max_run_seconds: int = 900
