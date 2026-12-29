@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Clean previous deploy
         run: rm -rf /home/besidetech/combine/combine_be
@@ -21,6 +23,6 @@ jobs:
           mkdir -p /home/besidetech/combine/combine_be
           cp -r $GITHUB_WORKSPACE/. /home/besidetech/combine/combine_be/
 
-      - name: Build and restart api container
+      - name: Build and restart api and worker containers
         working-directory: /home/besidetech/combine
-        run: docker compose up --build -d --no-deps api
+        run: docker compose up --build -d api worker

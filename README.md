@@ -10,7 +10,8 @@ Per il collaudo dall'interfaccia, con dati pronti e risultati attesi, vedi la
 
 ## Avvio
 
-Per il **server** usare [compose.deploy.yaml](compose.deploy.yaml), descritto sotto:
+Per la **VPS Besidetech** seguire la sezione dedicata al ramo `develop`.
+Per il **deploy da registry** usare [compose.deploy.yaml](compose.deploy.yaml), descritto sotto:
 richiede soltanto immagini, configurazione e PostgreSQL. Il seguente avvio locale
 riutilizza invece il PostgreSQL Electro già presente sulla macchina di sviluppo.
 
@@ -61,7 +62,22 @@ funzionale deve includere lo schema `combine_db` e il suo ruolo. Non usare `down
 su stack Electro. Il frontend non è collegato alla rete database. Tutti i processi
 applicativi girano senza root, con capability rimosse e `no-new-privileges`.
 
-## Installazione su server
+## VPS Besidetech sul ramo `develop`
+
+Il workflow aggiorna i sorgenti backend e avvia API e worker. Gestire manualmente
+`docker-compose.yml` e `.env` in `/home/besidetech/combine`. La pipeline lascia
+entrambi invariati. Per una nuova installazione usare come riferimento il
+[Compose](deploy/vps/docker-compose.yml) e [l’esempio di configurazione](deploy/vps/.env.example).
+Impostare la URL PostgreSQL con password codificata e permessi 600 sul file `.env`.
+
+Al primo deploy pubblicare prima il backend. La pipeline compila una sola
+immagine per API (8994) e worker. L'API esegue Alembic prima di FastAPI.
+Se manca `combine_db`, il ruolo delle migrazioni deve poter creare schemi
+nel database. In alternativa predisporre lo schema con il proprietario corretto.
+Il worker parte dopo il controllo di salute dell'API. Il deploy frontend è
+indipendente e compila `./combine_fe/code` per la porta 8993.
+
+## Installazione su server da registry
 
 Preparare le immagini dai due repository e trasferirle tramite il proprio registry
 o `docker save`/`docker load`:

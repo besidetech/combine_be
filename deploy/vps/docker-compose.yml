@@ -1,0 +1,82 @@
+name: combine
+x-backend: &backend
+  image: combine-backend:local
+  init: true
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+  environment:
+    DATABASE_URL: ${DATABASE_URL:?Set the server PostgreSQL connection URL}
+    AUTH_MODE: ${AUTH_MODE:-keycloak}
+    LOCAL_AUTH_SECRET: ${LOCAL_AUTH_SECRET:-}
+    KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
+    KEYCLOAK_REALM: ${KEYCLOAK_REALM:-electro-test}
+    KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-combine}
+    KEYCLOAK_FRONTEND_CLIENT_ID: ${KEYCLOAK_FRONTEND_CLIENT_ID:-combine}
+    CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8993"]}
+    STORAGE_DIR: ${STORAGE_DIR:-/app/storage}
+  volumes: [combine_api_storage:/app/storage]
+  networks: [backend]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  restart: unless-stopped
+services:
+  api:
+    <<: *backend
+    container_name: combine-api
+    build:
+      context: ./combine_be
+      target: production
+    ports: ["${API_PORT:-8994}:8000"]
+    networks: [backend, web]
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    <<: *backend
+    container_name: combine-worker
+    pull_policy: never
+    command: [python, -m, app.worker]
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, app.worker_health]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  frontend:
+    container_name: combine-frontend
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+      # Nginx generates the proxy configuration from its template at startup.
+      - /etc/nginx/conf.d:rw,noexec,nosuid,nodev,size=1m,uid=101,gid=101,mode=0750
+    build:
+      context: ./combine_fe/code
+      target: production
+    environment:
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.besidetech.it}
+    ports: ["${HTTP_PORT:-8993}:8080"]
+    networks: [web]
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+networks:
+  backend:
+  web:
+volumes:
+  combine_api_storage:
