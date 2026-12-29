@@ -1,0 +1,26 @@
+name: Deploy to Develop
+
+on:
+  push:
+    branches:
+      - develop
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, develop]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clean previous deploy
+        run: rm -rf /home/besidetech/combine/combine_be
+
+      - name: Deploy files
+        run: |
+          mkdir -p /home/besidetech/combine/combine_be
+          cp -r $GITHUB_WORKSPACE/. /home/besidetech/combine/combine_be/
+
+      - name: Build and restart api container
+        working-directory: /home/besidetech/combine
+        run: docker compose up --build -d --no-deps api
